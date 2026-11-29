@@ -28,7 +28,7 @@ var ICON = {
   'ไม่แน่ใจ': '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><circle cx="12" cy="17" r=".7" fill="currentColor"/>',
   'รับคืนค่าหาร': '<path d="M4 8h14l-3-3M20 16H6l3 3"/>'
 };
-var TABS = [['home', 'ภาพรวม'], ['cal', 'ปฏิทิน'], ['recur', 'ประจำ'], ['check', 'ต้องเช็ก']];
+var TABS = [['home', 'ภาพรวม'], ['cal', 'ปฏิทิน'], ['recur', 'ประจำ'], ['find', 'ค้นหา'], ['check', 'ต้องเช็ก']];
 
 var D = null;            // payload: {generated, per: {YYYY-MM: {category: signed baht}}, fresh: [[label, date]], check: [...]}
 var UI = {tab: 'home', m: null, anim: true, err: '', sub: null, answered: {}, toast: ''};  // sub: {t:'list', cat} | {t:'recur', k}
@@ -243,6 +243,53 @@ function checkView() {
     (rows.length ? '<h2 class="sec">หมวดที่ต้องเช็ก</h2><div class="meta">เลือกหมวดแล้วกดบันทึก ถ้าหมวดเดิมถูกอยู่แล้วก็กดบันทึกเพื่อยืนยัน ร้านเดิมครั้งหน้าระบบจะจัดให้เอง</div>' : '') + list;
 }
 
+/* ---------- search: every month, by name / category / account / amount ---------- */
+function findRows(q) {
+  var words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return D.txns.filter(function (t) {
+    var text = (t[2] + ' ' + clean(t[2]) + ' ' + t[3] + ' ' + t[1]).toLowerCase(), amt = Math.abs(t[4]).toFixed(2);
+    return words.every(function (w) {
+      var n = w.replace(/[,฿]/g, '');  // "1,176" or "249" = that amount; "736.80" = exact satang
+      if (/^\d+(\.\d{1,2})?$/.test(n)) return (n.indexOf('.') >= 0 ? amt === (+n).toFixed(2) : amt.split('.')[0] === n) || text.indexOf(w) >= 0;
+      return text.indexOf(w) >= 0;
+    });
+  });
+}
+function findResults() {
+  var q = (UI.q || '').trim();
+  if (!q) return '<div class="card muted">พิมพ์ชื่อร้าน หมวด บัญชี หรือยอดเงิน เช่น netflix, shopee, อาหาร, 249</div>';
+  var rows = findRows(q);
+  if (!rows.length) return '<div class="card muted">ไม่พบรายการ</div>';
+  var out = 0, inc = 0, per = {};
+  rows.forEach(function (t) {
+    if (t[4] < 0) out -= t[4]; else inc += t[4];
+    var m = t[0].slice(0, 7); per[m] = (per[m] || 0) + t[4];
+  });
+  var html = '<div class="card"><div class="kv"><span class="muted">พบ ' + rows.length + ' รายการ · จ่ายรวม</span><span class="mono" style="font-weight:700;font-size:18px">' + fmt(out) + '</span></div>' +
+    (inc ? '<div class="kv"><span class="muted">เงินเข้ารวม</span><span class="mono pos">+' + fmt(inc) + '</span></div>' : '') +
+    Object.keys(per).sort().reverse().map(function (m) { return '<div class="kv muted"><span>' + thMonth(m) + '</span><span class="mono">' + (per[m] > 0 ? '+' : '') + fmt(Math.abs(per[m])) + '</span></div>'; }).join('') + '</div>';
+  var last = '';
+  rows.slice(0, 100).forEach(function (t) {  // D.txns is already newest first
+    var m = t[0].slice(0, 7);
+    if (m !== last) { html += '<h2 class="sec">' + thMonth(m) + '</h2>'; last = m; }
+    html += rowHTML(t);
+  });
+  return html + (rows.length > 100 ? '<div class="meta">แสดง 100 รายการแรก พิมพ์เพิ่มเพื่อให้แคบลง</div>' : '');
+}
+function findView() {
+  var from = months()[0];
+  return '<div><div class="eyebrow">SEARCH</div><h1>ค้นหา</h1></div>' +
+    '<input class="pw" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="ชื่อรายการ หรือยอดเงิน" aria-label="ค้นหารายการ" value="' + esc(UI.q || '') + '">' +
+    '<div class="meta">ค้นทุกเดือนตั้งแต่ ' + thMonth(from) + ' · ไม่รวมโอนระหว่างบัญชีตัวเอง · ชื่อคนถูกซ่อนจึงค้นไม่ได้</div>' +
+    '<div id="found">' + findResults() + '</div>';
+}
+document.addEventListener('input', function (e) {
+  if (e.target.id !== 'q') return;
+  UI.q = e.target.value;
+  document.getElementById('found').innerHTML = findResults();  // only the results, so the keyboard stays open
+});
+
 /* ---------- calendar: spending per day ---------- */
 var WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 function isSpend(t) { return t[4] < 0 && INCOME.indexOf(t[3]) < 0 && t[3] !== SAVE; }
@@ -341,7 +388,7 @@ function render() {
   if (!D) { app.innerHTML = '<div><div class="eyebrow">MONEY LEDGER</div><h1>ภาพรวม</h1></div><div class="card">' + (UI.err || 'กำลังโหลด…') + '</div>'; tabs.innerHTML = ''; return; }
   var anim = UI.anim; UI.anim = false;
   app.innerHTML = UI.sub ? (UI.sub.t === 'list' ? listView(UI.sub.cat) : recurDetail(UI.sub.k)) :
-    UI.tab === 'check' ? checkView() : UI.tab === 'recur' ? recurView() : UI.tab === 'cal' ? calView() : homeView();
+    UI.tab === 'check' ? checkView() : UI.tab === 'recur' ? recurView() : UI.tab === 'cal' ? calView() : UI.tab === 'find' ? findView() : homeView();
   app.className = anim ? 'enter' : '';
   if (anim) Array.prototype.forEach.call(app.children, function (c, i) { c.style.animationDelay = Math.min(i, 9) * 45 + 'ms'; });
   tabs.innerHTML = TABS.map(function (t) {

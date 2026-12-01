@@ -258,7 +258,7 @@ function findRows(q) {
 }
 function findResults() {
   var q = (UI.q || '').trim();
-  if (!q) return '<div class="card muted">พิมพ์ชื่อร้าน หมวด บัญชี หรือยอดเงิน เช่น netflix, shopee, อาหาร, 249</div>';
+  if (!q) return '<div class="card muted">พิมพ์ชื่อร้าน ชื่อคน (ชื่อจริง) หมวด บัญชี หรือยอดเงิน เช่น netflix, shopee, อาหาร, 249</div>';
   var rows = findRows(q);
   if (!rows.length) return '<div class="card muted">ไม่พบรายการ</div>';
   var out = 0, inc = 0, per = {};
@@ -280,8 +280,8 @@ function findResults() {
 function findView() {
   var from = months()[0];
   return '<div><div class="eyebrow">SEARCH</div><h1>ค้นหา</h1></div>' +
-    '<input class="pw" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="ชื่อรายการ หรือยอดเงิน" aria-label="ค้นหารายการ" value="' + esc(UI.q || '') + '">' +
-    '<div class="meta">ค้นทุกเดือนตั้งแต่ ' + thMonth(from) + ' · ไม่รวมโอนระหว่างบัญชีตัวเอง · ชื่อคนถูกซ่อนจึงค้นไม่ได้</div>' +
+    '<input class="pw" id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="ชื่อรายการ ชื่อคน หรือยอดเงิน" aria-label="ค้นหารายการ" value="' + esc(UI.q || '') + '">' +
+    '<div class="meta">ค้นทุกเดือนตั้งแต่ ' + thMonth(from) + ' · ไม่รวมโอนระหว่างบัญชีตัวเอง</div>' +
     '<div id="found">' + findResults() + '</div>';
 }
 document.addEventListener('input', function (e) {

@@ -392,7 +392,7 @@ function render() {
   app.className = anim ? 'enter' : '';
   if (anim) Array.prototype.forEach.call(app.children, function (c, i) { c.style.animationDelay = Math.min(i, 9) * 45 + 'ms'; });
   tabs.innerHTML = TABS.map(function (t) {
-    var n = D.check.length + (D.late || []).length;
+    var n = D.check.filter(function (r) { return !UI.answered[r[6]]; }).length + (D.late || []).length;
     var badge = t[0] === 'check' && n ? '<span class="badge">' + n + '</span>' : '';
     return '<button data-act="tab" data-tab="' + t[0] + '"' + (UI.tab === t[0] ? ' aria-current="page"' : '') + '><i></i><span>' + t[1] + badge + '</span></button>';
   }).join('');
@@ -436,6 +436,11 @@ function load(payload) {
   if (!UI.m && ml.indexOf(saved.m) >= 0) UI.m = saved.m;
   if (!UI.restored && TABS.some(function (t) { return t[0] === saved.tab; })) UI.tab = saved.tab;
   UI.restored = true;
+  // answers saved on this phone stay ticked until the PC's next run takes them out of the list
+  var ans = {}; try { ans = JSON.parse(store.get('ml.answered') || '{}'); } catch (e) {}
+  UI.answered = {};
+  D.check.forEach(function (r) { if (ans[r[6]]) UI.answered[r[6]] = ans[r[6]]; });
+  store.set('ml.answered', JSON.stringify(UI.answered));
   if (!UI.m || ml.indexOf(UI.m) < 0) UI.m = ml.filter(function (m) { return m < today; }).pop() || ml[ml.length - 1];
   UI.anim = true; render();
 }
@@ -518,7 +523,7 @@ document.addEventListener('click', function (e) {
     var id = b.dataset.id, sel = document.getElementById('ans-' + id);
     if (!sel || !sel.value) return;
     b.disabled = true; b.textContent = 'กำลังบันทึก…';
-    saveAnswer(id, sel.value).then(function () { UI.answered[id] = sel.value; render(); })
+    saveAnswer(id, sel.value).then(function () { UI.answered[id] = sel.value; store.set('ml.answered', JSON.stringify(UI.answered)); render(); })
       .catch(function (err) { b.disabled = false; b.textContent = 'บันทึก'; alertMsg(err.message === 'signin' ? 'หมดเวลาล็อกอิน กดเข้าสู่ระบบใหม่' : err.message); });
   }
 }, true);
